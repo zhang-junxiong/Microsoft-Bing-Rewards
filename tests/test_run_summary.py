@@ -150,7 +150,7 @@ class TestRunSummary(unittest.TestCase):
         state = self.engine.state_store
         with state.path.open(encoding="utf-8") as stream:
             saved = json.load(stream)
-        saved["date"] = str(date.today() - timedelta(days=1))
+        saved["date"] = "2000-01-01"
         state.path.write_text(json.dumps(saved), encoding="utf-8")
         reopened = DailyState(path=state.path)
         self.assertEqual(reopened.searches_done(), 0)

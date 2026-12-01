@@ -92,8 +92,12 @@ class App:
         self.style = apply_theme(self.root, self.palette)
 
         self.root.title(f"Bing Rewards Desktop v{__version__}")
-        self.root.geometry("1000x720")
-        self.root.minsize(900, 620)
+        # Fit small laptop screens (1366x768 at 125% scaling clips a fixed
+        # 1000x720 window, which used to hide the login button).
+        width = min(1000, max(860, self.root.winfo_screenwidth() - 120))
+        height = min(720, max(560, self.root.winfo_screenheight() - 160))
+        self.root.geometry(f"{width}x{height}")
+        self.root.minsize(860, 560)
         self._set_window_icon()
 
         self.logger = Logger(self.config.log_level)
@@ -142,6 +146,8 @@ class App:
         self._browser_cancel = threading.Event()
         self._quitting = False
         self._account_shown = ""
+        self._login_state = "unknown"
+        self._login_banner_state = None
         self._profile_dirs: dict[str, str] = {}
         self._profile_keys: dict[str, str] = {}
         self._view_profile = None
@@ -334,6 +340,47 @@ class App:
 
     # -------------------------------------------------------------------- home
 
+    def _build_login_banner(self, parent: tk.Frame) -> None:
+        p = self.palette
+        self.login_banner = tk.Frame(
+            parent, bg=p["warning_soft"],
+            highlightbackground=p["border"], highlightthickness=1,
+        )
+        inner = tk.Frame(self.login_banner, bg=p["warning_soft"])
+        inner.pack(fill="x", padx=SPACE_MD, pady=SPACE_SM)
+        self.login_banner_text = tk.Label(
+            inner, text="", font=FONT_CAPTION, bg=p["warning_soft"], fg=p["warning"],
+            anchor="w", justify="left", wraplength=520,
+        )
+        self.login_banner_text.pack(side="left", fill="x", expand=True)
+        Button(
+            inner, p, "打开登录页", "primary", self._open_rewards,
+            parent_bg=p["warning_soft"],
+        ).pack(side="right", padx=(SPACE_SM, 0))
+        self._login_banner_state = None
+        self.login_banner.pack(fill="x", pady=(SPACE_SM, 0))
+
+    def _render_login_banner(self) -> None:
+        state = self._login_state
+        if state == "verified":
+            if self.login_banner.winfo_ismapped():
+                self.login_banner.pack_forget()
+            self._login_banner_state = state
+            return
+        texts = {
+            "unknown": (
+                "还没有登录微软账户？点「打开登录页」，在弹出的 Chrome 窗口里登录；"
+                "登录后回到这里点「刷新今日进度」。"
+            ),
+            "signed_out": "未检测到登录状态。请打开登录页完成登录，再点「刷新今日进度」。",
+            "opened": "已打开奖励页。请在 Chrome 窗口里完成登录，然后点「刷新今日进度」核验。",
+        }
+        if self._login_banner_state != state:
+            self.login_banner_text.configure(text=texts.get(state, texts["unknown"]))
+            self._login_banner_state = state
+        if not self.login_banner.winfo_ismapped():
+            self.login_banner.pack(fill="x", pady=(SPACE_SM, 0), after=self._title_row)
+
     def _build_home(self, parent: tk.Frame) -> None:
         p = self.palette
         # Only the content region scrolls; the shell stays fixed.
@@ -350,6 +397,13 @@ class App:
             title_row, p, "刷新今日进度", "default", self._check_login, parent_bg=p["bg"],
         )
         self.check_login_btn.pack(side="right")
+        self.login_btn_top = Button(
+            title_row, p, "登录 Microsoft 账户", "default", self._open_rewards,
+            parent_bg=p["bg"],
+        )
+        self.login_btn_top.pack(side="right", padx=(0, SPACE_SM))
+        self._title_row = title_row
+        self._build_login_banner(head)
         recent = tk.Frame(head, bg=p["bg"])
         recent.pack(fill="x", pady=(2, 0))
         self.last_run_label = tk.Label(
@@ -516,6 +570,7 @@ class App:
             row, p, "打开数据目录", "ghost",
             lambda: open_path(str(DATA_DIR)), parent_bg=p["bg"],
         ).pack(side="left")
+        self._render_login_banner()
 
     def _build_balance_panel(self, parent: tk.Frame) -> None:
         p = self.palette
@@ -1309,6 +1364,8 @@ class App:
         self._view_profile = profile
         key = self._account_view_key(profile)
         self._view_key = key
+        if key is not None and self._login_state == "unknown":
+            self._login_state = "verified"
         self._view_store = self.engine.state_for_profile(profile) if key is not None else None
         self._loaded_profile_token = self.config.profile_tokens.get(key, "")
         token_field.set(self._token_drafts.get(key, self._loaded_profile_token))
@@ -1617,7 +1674,7 @@ class App:
         if self._browser_busy:
             return
         self._browser_busy = True
-        for button in (self.open_login_btn, self.check_login_btn):
+        for button in (self.open_login_btn, self.check_login_btn, self.login_btn_top):
             button.set_enabled(False)
         self.browser_status.configure(text=label, fg=self.palette["muted"])
 
@@ -1641,7 +1698,7 @@ class App:
             self._browser_busy = False
             if self._quitting:
                 continue
-            for button in (self.open_login_btn, self.check_login_btn):
+            for button in (self.open_login_btn, self.check_login_btn, self.login_btn_top):
                 try:
                     button.set_enabled(True)
                 except tk.TclError:
@@ -1658,35 +1715,64 @@ class App:
     def _open_rewards(self) -> None:
         profile = self._view_profile
 
-        def work() -> None:
+        def work() -> str:
             controller = self._controller(profile, headless=False)
+            page = None
             try:
                 page = controller.start()
                 controller.check_cancelled()
-                controller.open_rewards(page)
+                warning = ""
+                try:
+                    controller.open_rewards(page)
+                except Exception as exc:
+                    # Keep the window: the user still needs a place to sign in.
+                    warning = str(exc)
+                    self.logger.warn(f"奖励页加载失败，保留浏览器窗口：{exc}")
+                    try:
+                        page.goto("https://www.bing.com/", wait_until="domcontentloaded",
+                                  timeout=20000)
+                    except Exception:
+                        pass
+                try:
+                    controller.focus_page(page)
+                except Exception:
+                    pass
                 controller.check_cancelled()
+                controller.detach()
+                return warning
             except Exception:
                 controller.shutdown()
                 raise
-            else:
-                controller.detach()
 
-        def done(_result, error) -> None:
+        def done(warning, error) -> None:
             if error is not None:
-                info(self.root, self.palette, "无法打开浏览器", f"档案：{profile}\n{error}")
+                info(
+                    self.root, self.palette, "无法打开浏览器",
+                    f"档案：{profile}\n{error}\n\n"
+                    "如果这台电脑没有 Chrome/Edge，请在设置里指定浏览器路径。",
+                )
                 return
             self.engine.invalidate_identity(profile)
+            self._login_state = "opened"
             if self._view_profile == profile:
                 self._display_profile(profile)
-            info(
-                self.root, self.palette, "已在浏览器中打开奖励页",
-                "请在浏览器中登录微软账户。登录后可以刷新进度，开始后台运行前请关闭该档案的浏览器窗口。\n\n"
-                f"此窗口使用的档案：{profile}",
-            )
+            self._render_login_banner()
+            if warning:
+                info(
+                    self.root, self.palette, "浏览器已打开，但奖励页没加载出来",
+                    f"档案：{profile}\n{warning}\n\n"
+                    "请在这个 Chrome 窗口里手动打开 https://rewards.bing.com/ 完成登录，"
+                    "然后回到软件点「刷新今日进度」。",
+                )
+            else:
+                info(
+                    self.root, self.palette, "已在浏览器中打开奖励页",
+                    "请在浏览器窗口里登录微软账户（登录不在本软件界面内完成）。"
+                    "登录后点「刷新今日进度」；开始后台运行前请关闭该档案的浏览器窗口。\n\n"
+                    f"此窗口使用的档案：{profile}",
+                )
 
-        self._submit_browser_job(
-            "正在启动浏览器，首次可能需要 5–15 秒…", work, done
-        )
+        self._submit_browser_job("正在启动浏览器，首次可能需要 5–15 秒…", work, done)
 
     def _choose_account(self, directory, prompt) -> str | None:
         if self._quitting:
@@ -1769,6 +1855,9 @@ class App:
             if error is not None:
                 self.engine.invalidate_identity(profile)
                 if selected:
+                    self._login_state = (
+                        "signed_out" if "登录" in str(error) else "unknown"
+                    )
                     self._display_profile(profile)
                     info(self.root, self.palette, "无法刷新今日进度", str(error))
                 return
@@ -1776,6 +1865,9 @@ class App:
             if identity is None or not selected:
                 self.engine.invalidate_identity(profile)
                 if selected:
+                    self._login_state = (
+                        "signed_out" if "登录" in str(message) else "unknown"
+                    )
                     self._display_profile(profile)
                     info(self.root, self.palette, "未能核验登录", message)
                 return
@@ -1802,6 +1894,7 @@ class App:
             store = self.engine.state_for_profile(profile)
             for listing in (progress.daily, progress.earn):
                 store.reconcile_completed(listing.tasks, listing.checked_at)
+            self._login_state = "verified"
             self._display_profile(profile)
             self._account_shown = identity.display_name or self.engine.account_label(profile)
             self.account_label.configure(text=f"当前登录：{self._account_shown} · 本地记录：{self.engine.account_label(profile)}")
@@ -1991,6 +2084,7 @@ class App:
         return self.engine.account_key(profile)
 
     def _render_status(self, running: bool) -> None:
+        self._render_login_banner()
         viewing_run = self._view_profile == self.engine.running_profile
         engine_account = self.engine.account_names.get(self._view_profile, "") if viewing_run and running else ""
         if engine_account and engine_account != self._account_shown:

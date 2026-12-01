@@ -13,7 +13,7 @@ from app.engine import AutomationEngine
 from app.logger import Logger
 from app.profiles import AccountIdentity
 from app.rewards_api import DapiResult, RewardsAPI, RewardsSnapshot, RewardsTask, TaskListing
-from app.state import DailyState, RunSummary, TaskRecord
+from app.state import DailyState, RunSummary, TaskRecord, quota_day
 from app.task_runner import TaskRunner
 
 
@@ -85,7 +85,7 @@ class TestTaskRecords(unittest.TestCase):
         self.assertIsNone(reopened.last_run)
 
     def test_legacy_pending_keeps_unknown_time_until_confirmed_on_official_card(self):
-        self.path.write_text(json.dumps({"date": date.today().isoformat(), "tasks": ["offer"]}),
+        self.path.write_text(json.dumps({"date": quota_day(), "tasks": ["offer"]}),
                              encoding="utf-8")
         state = DailyState(path=self.path)
         row, = state.task_records()

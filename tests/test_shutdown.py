@@ -43,15 +43,17 @@ class TestBrowserCleanup(unittest.TestCase):
         self.assertEqual(self.controller.shutdown.call_count, 2)
         self.controller.detach.assert_not_called()
 
-    def test_manual_login_keeps_successful_window_and_cleans_failed_navigation(self):
+    def test_manual_login_keeps_the_window_even_when_navigation_fails(self):
         work = self.worker(self.app._open_rewards)
-        work()
+        self.assertEqual(work(), "")
         self.controller.detach.assert_called_once()
         self.controller.shutdown.assert_not_called()
+        # A blocked rewards page must not close the only place the user can
+        # sign in; the caller shows a warning instead.
         self.controller.open_rewards.side_effect = RuntimeError("navigation failed")
-        with self.assertRaises(RuntimeError):
-            work()
-        self.controller.shutdown.assert_called_once()
+        warning = work()
+        self.assertIn("navigation failed", warning)
+        self.controller.shutdown.assert_not_called()
 
     def test_failed_launch_terminates_only_spawned_process(self):
         controller = BrowserController(Mock(), browser_path="fixture.exe")

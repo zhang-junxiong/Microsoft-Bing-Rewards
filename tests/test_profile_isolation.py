@@ -13,7 +13,7 @@ from app.config import Config, ConfigFieldError
 from app.engine import AutomationEngine
 from app.gui import App
 from app.profiles import AccountIdentity, LEGACY_LABEL, profile_key, profile_path
-from app.state import DailyState
+from app.state import DailyState, quota_day
 from app.task_runner import TaskRunner
 
 
@@ -51,7 +51,7 @@ class TestProfileIsolation(unittest.TestCase):
         legacy = self.root / "states" / "B.json"
         legacy.parent.mkdir()
         for file, count in [(self.root / "state.json", 3), (legacy, 8)]:
-            file.write_text(json.dumps({"date": str(date.today()), "searches": count, "tasks": []}))
+            file.write_text(json.dumps({"date": quota_day(), "searches": count, "tasks": []}))
         engine = AutomationEngine(self.cfg, self.logger)
         self.assertEqual(engine.state_store.searches_done(), 3)
         self.assertEqual(engine.state_for_profile(self.b).searches_done(), 8)
@@ -63,7 +63,7 @@ class TestProfileIsolation(unittest.TestCase):
         self.cfg.profile_dir = str(self.root / "other" / "B")
         legacy = self.root / "states" / "B.json"
         legacy.parent.mkdir()
-        legacy.write_text(json.dumps({"date": str(date.today()), "searches": 17}))
+        legacy.write_text(json.dumps({"date": quota_day(), "searches": 17}))
         engine = AutomationEngine(self.cfg, self.logger)
         self.assertTrue(legacy.is_file())
         self.assertEqual(engine.state_store.searches_done(), 0)

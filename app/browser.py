@@ -25,18 +25,27 @@ from .profiles import AccountIdentity, profile_key, profile_path
 from .sanitize import sanitize_text
 from .selectors import Selectors
 
+def installed_browsers() -> list[str]:
+    """Chrome / Edge installed on this machine, newest preference first."""
+    found: list[str] = []
+    for executable in ("Google/Chrome/Application/chrome.exe",
+                       "Microsoft/Edge/Application/msedge.exe"):
+        for variable in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            base = os.environ.get(variable)
+            if not base:
+                continue
+            candidate = Path(base) / executable
+            if candidate.is_file() and str(candidate) not in found:
+                found.append(str(candidate))
+    return found
+
+
 def preferred_chrome() -> Optional[str]:
     bundled = APP_DIR / "chrome" / "chrome.exe"
     if bundled.is_file():
         return str(bundled)
-    for executable in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe"):
-        for variable in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
-            base = os.environ.get(variable)
-            if base:
-                candidate = Path(base) / executable
-                if candidate.is_file():
-                    return str(candidate)
-    return None
+    browsers = installed_browsers()
+    return browsers[0] if browsers else None
 
 
 class BrowserController:
@@ -244,8 +253,24 @@ class BrowserController:
         if profile_in_use(self.profile_dir):
             raise RuntimeError("此浏览器档案正在其他窗口或程序中使用。请先关闭对应窗口或等待运行结束，再重试。")
         self.profile_dir.mkdir(parents=True, exist_ok=True)
+        # The bundled Chrome is first; if it cannot start (missing runtime,
+        # blocked by policy, wrong architecture), fall back to an installed one
+        # so a new machine still gets a login window.
+        candidates = [self.browser_path]
+        candidates += [path for path in installed_browsers() if path != self.browser_path]
+        errors: list[str] = []
+        for path in candidates:
+            try:
+                return self._launch_with(path)
+            except RuntimeError as exc:
+                errors.append(f"{Path(path).name}: {exc}")
+                if len(candidates) > 1:
+                    self.logger.warn(f"浏览器启动失败，尝试下一个：{path}（{exc}）")
+        raise RuntimeError("未能启动浏览器：" + "；".join(errors))
+
+    def _launch_with(self, path: str) -> str:
         args = [
-            self.browser_path,
+            path,
             f"--remote-debugging-port={self.debug_port}",
             f"--user-data-dir={self.profile_dir}",
             "--enable-automation",
@@ -259,20 +284,35 @@ class BrowserController:
         if self.proxy_server:
             args.append(f"--proxy-server={self.proxy_server}")
         mode = "后台" if self.headless else "可见窗口"
-        self.logger.info(f"启动 Chrome（{mode}）：{self.browser_path}")
-        self._proc = subprocess.Popen(
-            args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
-        for _ in range(80):
-            self.check_cancelled()
-            if self._proc.poll() is not None:
-                raise RuntimeError("未能为所选档案启动独立浏览器，请关闭该档案的旧窗口后重试。")
-            websocket = self._websocket(self.debug_port)
-            if websocket:
-                self.logger.info("Chrome 调试端口已就绪")
-                return websocket
-            self.stop_event.wait(0.5)
-        raise RuntimeError("Chrome 调试端口未就绪。请检查端口占用或 profile 锁定。")
+        self.logger.info(f"启动 Chrome（{mode}）：{path}")
+        proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self._proc = proc
+        try:
+            for _ in range(80):
+                self.check_cancelled()
+                if proc.poll() is not None:
+                    raise RuntimeError("浏览器进程已退出")
+                websocket = self._websocket(self.debug_port)
+                if websocket:
+                    self.logger.info("Chrome 调试端口已就绪")
+                    return websocket
+                self.stop_event.wait(0.5)
+            raise RuntimeError("调试端口未就绪，请检查端口占用或档案锁定")
+        except Exception:
+            self._kill_process(proc)
+            raise
+
+    @staticmethod
+    def _kill_process(proc) -> None:
+        try:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except Exception:
+                    proc.kill()
+        except Exception:
+            pass
 
     def start(self, *, read_only: bool = False) -> Page:
         try:

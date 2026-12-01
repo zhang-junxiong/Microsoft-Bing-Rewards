@@ -14,7 +14,7 @@ from app.engine import AutomationEngine
 from app.gui import App
 from app.rewards_api import DapiResult, RewardsAPI, RewardsSnapshot, RewardsTask, TaskListing
 from app.sanitize import write_diagnostics
-from app.state import DailyState
+from app.state import DailyState, quota_day
 from app.task_runner import TaskRunner
 
 
@@ -171,7 +171,7 @@ class TestTaskEvidence(unittest.TestCase):
 
     def test_legacy_mixed_results_keep_skip_behavior_without_marking_confirmed(self):
         self.path.write_text(json.dumps({
-            "date": date.today().isoformat(), "searches": 4, "tasks": ["legacy"],
+            "date": quota_day(), "searches": 4, "tasks": ["legacy"],
         }), encoding="utf-8")
         state = DailyState(path=self.path)
         self.assertEqual(state.searches_done(), 4)
