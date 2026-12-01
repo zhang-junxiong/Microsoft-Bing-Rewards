@@ -27,6 +27,9 @@ class TestBalanceDOM(unittest.TestCase):
                     ("<button aria-label='样例用户。19,299 分。'>账号</button>", 19299),
                     ("<b id='availablePoints'>0</b>", 0),
                     ("<b data-bi-id='available-points'>21</b>", 21),
+                    # Real 2026 label carries trailing text after the unit.
+                    ("<button aria-label='俊雄 张。566 分。查看个人资料'>账号</button>", 566),
+                    ("<button aria-label='Zhang Junxiong. 1,234 points. View profile'>x</button>", 1234),
                 ]:
                     with self.subTest(header=header):
                         page.set_content(card + "<header>" + header + "</header>")
@@ -39,6 +42,15 @@ class TestBalanceDOM(unittest.TestCase):
                 self.assertEqual(api.get_points(page), 12345)
                 page.set_content(card)
                 self.assertIsNone(api.get_points(page))
+
+                page.set_content(
+                    "<header><button aria-label='俊雄 张。566 分。查看个人资料'>x</button></header>"
+                )
+                self.assertEqual(controller.read_account_name(page), "俊雄 张")
+                page.set_content(
+                    "<header><button aria-label='Zhang Junxiong. 1,234 points. View profile'>x</button></header>"
+                )
+                self.assertEqual(controller.read_account_name(page), "Zhang Junxiong")
             finally:
                 browser.close()
 

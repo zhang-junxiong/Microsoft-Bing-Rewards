@@ -37,7 +37,8 @@ BALANCE_JS = "(selectors = " + json.dumps(BALANCE_SELECTORS) + r""") => {
   for (const el of controls) {
     if (!visible(el)) continue;
     const label = el.getAttribute('aria-label').trim();
-    const match = label.match(/^.+?[。.]\s*([\d,]+)\s*(?:积分|分|points?)[。.]?$/i);
+    // "俊雄 张。566 分。查看个人资料" — allow trailing text after the unit.
+    const match = label.match(/^.+?[。.]\s*([\d,]+)\s*(?:积分|分|points?)(?![a-z])/i);
     if (match) {
       const amount = number(match[1]);
       if (amount !== null) return amount;

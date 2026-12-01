@@ -70,7 +70,8 @@ BALANCE_JS = r"""
   for (const el of controls) {
     if (!visible(el)) continue;
     const label = (el.getAttribute('aria-label') || '').trim();
-    const match = label.match(/^.+?[。.]\s*([\d,]+)\s*(?:积分|分|points?)[。.]?$/i);
+    // The label is "俊雄 张。566 分。查看个人资料", so allow trailing text.
+    const match = label.match(/^.+?[。.]\s*([\d,]+)\s*(?:积分|分|points?)(?![a-z])/i);
     if (!match) continue;
     const amount = number(match[1]);
     if (amount !== null) return { points: amount, source: 'aria-label' };
@@ -111,7 +112,10 @@ def describe_auto_redeem(value: Any) -> str:
     if not value:
         return ""
     if isinstance(value, str):
-        return value.strip()[:60]
+        text = value.strip()
+        if text.lower() in {"", "none", "null", "false", "0", "n/a", "na"}:
+            return ""
+        return text[:60]
     if isinstance(value, dict):
         attributes = value.get("attributes")
         if not isinstance(attributes, dict):

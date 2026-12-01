@@ -1,4 +1,4 @@
-# Bing Rewards Desktop（本地版 v0.8.2）
+# Bing Rewards Desktop（本地版 v0.8.3）
 
 一个本地桌面工具：**tkinter GUI + Playwright CDP** 驱动软件内置的 Chrome，完成 Microsoft Rewards 搜索、Daily Set、更多活动和部分领取类任务。
 
@@ -14,6 +14,13 @@
 首次使用桌面版，点「打开奖励页并登录」。手动操作版点「打开官网 / 登录」，登录后回到首页点「刷新今日进度」。移动程序时，请复制所选 EXE 所在的整个目录，包括 `_internal`。
 
 从源码启动需要带 tkinter 的 Python 3.10 或更高版本。在项目根目录运行 `python -m pip install -r requirements.txt`，然后执行 `python main.py`（桌面版）或 `python manual_main.py`（手动操作版）。
+
+## v0.8.3 账号名 / 积分读取修复
+
+- 修复关键解析 bug：Rewards 页头的 `aria-label` 实际是 `俊雄 张。566 分。查看个人资料`，旧正则要求以「分」结尾，导致**账号名和积分都读不到**，界面显示「未登录 / 未获取到积分」，而任务卡（服务端渲染）却能读出来。
+- 同时支持英文格式 `Name. 1,234 points.`，英文/其他区域账号不再显示未登录。
+- 积分优先从页头 `aria-label` 直接读取，不再依赖弹层；弹层仍用于自动兑换状态。
+- 自动兑换字段为 `none` 时不再显示「已开启：none」。
 
 ## v0.8.2 更新源指向 GitHub
 

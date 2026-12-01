@@ -216,10 +216,14 @@ class BrowserController:
                 () => {
                   for (const el of document.querySelectorAll('[aria-label]')) {
                     const label = el.getAttribute('aria-label') || '';
-                    const match = label.match(/^(.+?)[。.]\\s*[\\d,]+\\s*分/);
+                    const match = label.match(
+                      /^(.+?)[。.]\\s*[\\d,]+\\s*(?:积分|分|points?)(?![a-z])/i
+                    );
                     if (match && match[1].trim()) return match[1].trim();
                   }
-                  const nick = document.querySelector('#id_n');
+                  const nick = document.querySelector(
+                    '#id_n, #mectrl_currentAccount_primary'
+                  );
                   return nick ? (nick.textContent || '').trim() : '';
                 }
                 """

@@ -11,7 +11,9 @@ from unittest.mock import Mock
 
 import requests
 
-from app.balance import BalanceReading, extract_view_model, parse_flyout_payload
+from app.balance import (
+    BalanceReading, describe_auto_redeem, extract_view_model, parse_flyout_payload,
+)
 from app.balance_history import BalanceHistory, BalanceSample
 from app.updater import (
     ReleaseInfo, UpdateError, UpdateService, is_newer, parse_version,
@@ -37,6 +39,11 @@ class TestFlyoutParsing(unittest.TestCase):
         reading = parse_flyout_payload({"userInfo": {"balance": "12,345"}})
         self.assertEqual(reading.points, 12345)
         self.assertEqual(reading.auto_redeem, "")
+
+    def test_auto_redeem_none_string_is_empty(self) -> None:
+        self.assertEqual(describe_auto_redeem("none"), "")
+        self.assertEqual(describe_auto_redeem("N/A"), "")
+        self.assertEqual(describe_auto_redeem("盒马礼品卡"), "盒马礼品卡")
 
     def test_auto_redeem_from_attributes(self) -> None:
         payload = {"flyoutResult": {"userStatus": {"availablePoints": 5},
