@@ -190,7 +190,8 @@ class Config:
     cycle_tasks: int = 2
     cycle_interval_minutes: int = 30
     cycle_search_gap_seconds: int = 40
-    # Updates: a Gitee release (owner/repo) or a JSON manifest you control.
+    # Updates: a Gitee/GitHub release (owner/repo) or a JSON manifest.
+    update_provider: str = "gitee"  # gitee | github
     update_repo: str = "zjx021109/microsoft-bing-rewards"
     update_manifest_url: str = ""
     check_updates_on_start: bool = True
@@ -245,6 +246,8 @@ class Config:
         if self.cycle_search_gap_seconds < 5 or self.cycle_search_gap_seconds > 300:
             raise ConfigFieldError("cycle_search_gap_seconds", "搜索间隔需在 5-300 秒之间")
         repo = self.update_repo.strip().strip("/")
+        if self.update_provider not in ("gitee", "github"):
+            raise ConfigFieldError("update_provider", "更新源只能是 gitee / github")
         if repo and not re.fullmatch(r"[\w.\-]+/[\w.\-]+", repo):
             raise ConfigFieldError("update_repo", "更新仓库格式应为 用户名/仓库名")
         manifest = self.update_manifest_url.strip()

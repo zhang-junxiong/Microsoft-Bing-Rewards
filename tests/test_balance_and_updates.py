@@ -149,7 +149,7 @@ class FakeResponse:
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
-            raise requests.HTTPError(f"HTTP {self.status_code}")
+            raise requests.HTTPError(f"HTTP {self.status_code}", response=self)
 
     def json(self):
         if isinstance(self._payload, Exception):
@@ -295,6 +295,41 @@ class TestUpdateService(unittest.TestCase):
         self.assertEqual(staged.name, "BingRewardsDesktop")
         self.assertTrue((staged / "BingRewardsDesktop.exe").is_file())
         self.assertTrue((staged / "_internal" / "base_library.zip").is_file())
+
+    def test_github_release_prefers_full_zip(self) -> None:
+        payload = {
+            "tag_name": "v0.9.3",
+            "body": "github notes",
+            "html_url": "https://github.com/u/r/releases/tag/v0.9.3",
+            "assets": [
+                {"name": "BingRewardsDesktop-Lite-0.9.3.zip",
+                 "browser_download_url": "https://github.com/u/r/releases/download/v0.9.3/lite.zip"},
+                {"name": "BingRewardsDesktop-0.9.3.zip",
+                 "browser_download_url": "https://github.com/u/r/releases/download/v0.9.3/full.zip",
+                 "size": 123},
+            ],
+        }
+        session = FakeSession([FakeResponse(payload)])
+        service = UpdateService(None, repo="u/r", session=session,
+                                app_dir=self.app, provider="github")
+        release = service.check()
+        self.assertEqual(release.version, "v0.9.3")
+        self.assertEqual(release.asset_name, "BingRewardsDesktop-0.9.3.zip")
+        self.assertEqual(release.asset_url, "https://github.com/u/r/releases/download/v0.9.3/full.zip")
+        self.assertTrue(session.urls[0].startswith("https://api.github.com/repos/u/r/releases"))
+
+    def test_github_missing_release_is_reported(self) -> None:
+        service = UpdateService(None, repo="u/r",
+                                session=FakeSession([FakeResponse({}, status=404)]),
+                                app_dir=self.app, provider="github")
+        with self.assertRaises(UpdateError) as caught:
+            service.check()
+        self.assertIn("还没有发布版本", str(caught.exception))
+
+    def test_unknown_provider_falls_back_to_gitee(self) -> None:
+        service = UpdateService(None, repo="u/r", session=FakeSession([]),
+                                app_dir=self.app, provider="gitlab")
+        self.assertEqual(service.provider, "gitee")
 
     def test_stage_nests_a_flat_zip(self) -> None:
         archive = self.root / "flat.zip"

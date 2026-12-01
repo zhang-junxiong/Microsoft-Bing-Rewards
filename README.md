@@ -15,7 +15,7 @@
 
 从源码启动需要带 tkinter 的 Python 3.10 或更高版本。在项目根目录运行 `python -m pip install -r requirements.txt`，然后执行 `python main.py`（桌面版）或 `python manual_main.py`（手动操作版）。
 
-## v0.8.0 积分显示 / 自动兑换提醒 / Gitee 更新
+## v0.8.0 积分显示 / 自动兑换提醒 / Gitee·GitHub 更新
 
 **积分余额不再空白**
 - 余额改为按顺序尝试四个来源：`getuserinfo` 接口 → 页面元素（含页头 `aria-label`）→ Bing Rewards 弹层 → dapi。哪个成功就记在日志和「积分与兑换」卡片里。
@@ -30,8 +30,8 @@
 - 记录保存在数据目录的 `balance-history.json`，每个账号独立，最多保留 200 条。
 
 **更新**
-- 关于页新增「更新」：检查 Gitee Release → 显示版本与更新说明 → 下载（带进度）→ 校验 SHA-256 → 解压到程序目录 `_update` → 生成替换脚本并重启。
-- 支持两种更新源：`用户名/仓库名`（读 Gitee Release 的 zip 附件），或自建 JSON 清单（可带 sha256）。
+- 关于页新增「更新」：检查 Gitee / GitHub Release → 显示版本与更新说明 → 下载（带进度）→ 校验 SHA-256 → 解压到程序目录 `_update` → 生成替换脚本并重启。
+- 支持两种更新源：`用户名/仓库名`（读 Gitee 或 GitHub Release 的 zip 附件，设置页可切换），或自建 JSON 清单（可带 sha256）。
 - 可在设置里关闭「启动时检查更新」，或调整积分异常提醒阈值。
 
 同类项目的功能对比、这两个问题的排查过程，以及后续优化清单见 [`docs/同类项目对比与优化清单.md`](docs/同类项目对比与优化清单.md)。
@@ -263,7 +263,8 @@ python tools/install_schedule.py             # 实际注册
 | `schedule_enabled` / `schedule_hour` / `schedule_minute` / `schedule_jitter_minutes` | 程序内定时 | `false` / `9` / `0` / `30` |
 | `appearance` | `system` / `light` / `dark` | `system` |
 | `headless` | 一次跑完时隐藏浏览器。后台挂机始终隐藏，手动打开官网始终可见 | `true` |
-| `update_repo` | Gitee 仓库 `用户名/仓库名`，读取最新 Release 的 zip | 空 |
+| `update_provider` | `gitee` / `github` | `gitee` |
+| `update_repo` | 仓库 `用户名/仓库名`，读取最新 Release 的 zip | `zjx021109/microsoft-bing-rewards` |
 | `update_manifest_url` | 更新清单 JSON 地址，优先于仓库，可校验 SHA-256 | 空 |
 | `check_updates_on_start` | 启动后自动检查更新 | `true` |
 | `balance_drop_alert` | 积分一次减少超过该值就提醒，0 关闭 | `500` |
@@ -295,36 +296,53 @@ build.bat --both
 
 构建使用独立暂存目录。脚本会检查浏览器资源、驱动、配置和图标，并用临时档案运行新 EXE 的隐藏窗口自检。通过后才替换发布目录，原版本保留在同级带 `.previous-` 和时间戳的目录中。可用环境变量 `PYTHON` 指定已装依赖的解释器。
 
-## 更新与发布（Gitee）
+## 更新与发布（Gitee / GitHub）
 
-软件内置的更新器读取 Gitee Release，或读取一份自建的 JSON 清单。发布流程：
+软件内置的更新器支持三种来源，设置页「更新源」选择平台：
+
+| 平台 | 单附件上限 | 建议 |
+|---|---|---|
+| Gitee | 100MB（普通用户） | 用轻量包（不含 Chrome，约 66MB） |
+| GitHub | 2GB | 可以直接传完整包（约 310MB） |
+| JSON 清单 | 取决于托管 | 任意地址，可带 SHA-256 |
+
+发布流程：
 
 1. 改 `app/__init__.py` 的 `__version__`，运行 `build.bat` 生成 `dist/BingRewardsDesktop/`。
 2. 打包并生成清单：
 
 ```bash
-python tools/make_update.py --repo 用户名/仓库名 --lite --notes "本次更新说明"
+# Gitee：轻量包，避免超过 100MB
+python tools/make_update.py --provider gitee --repo 用户名/仓库名 --lite --notes "本次更新说明"
+
+# GitHub：完整包，含内置 Chrome
+python tools/make_update.py --provider github --repo 用户名/仓库名 --notes "本次更新说明"
 ```
 
-输出 `dist/BingRewardsDesktop-Lite-<版本>.zip` 和 `dist/latest.json`（含版本、下载地址、SHA-256、大小）。
+输出 `dist/BingRewardsDesktop[-Lite]-<版本>.zip` 和 `dist/latest.json`（含版本、下载地址、SHA-256、大小）。
 
-> Gitee 的 Release 单个附件上限 100MB，完整包内含 Chrome（约 310MB）传不上去，所以自动更新使用轻量包：只替换 exe、`_internal` 和资源文件，安装目录里原有的 `chrome/` 会保留。首次安装仍然分发完整包。
+> Gitee 的 Release 单个附件上限 100MB，完整包内含 Chrome（约 310MB）传不上去，所以 Gitee 用轻量包：只替换 exe、`_internal` 和资源文件，安装目录里原有的 `chrome/` 会保留。GitHub 没有这个问题，直接发完整包。
 
-3. 创建 Gitee Release 并上传附件（需要「设置 → 私人令牌」生成的令牌，勾选 `projects`）：
+3. 创建 Release 并上传附件：
 
 ```bash
+# Gitee：设置 → 私人令牌，勾选 projects
 set GITEE_TOKEN=你的令牌
-python tools/publish_release.py --tag v0.8.0 --file dist/BingRewardsDesktop-0.8.0.zip
+python tools/publish_release.py --provider gitee --tag v0.8.0 --file dist/BingRewardsDesktop-Lite-0.8.0.zip
+
+# GitHub：classic token 勾选 repo，或 fine-grained 的 Contents: Read and write
+set GITHUB_TOKEN=你的令牌
+python tools/publish_release.py --provider github --repo 用户名/仓库名 --tag v0.8.0 --file dist/BingRewardsDesktop-0.8.0.zip
 ```
 
-也可以手动在 Gitee 网页新建 `v<版本>` 的 Release，把 zip 拖进附件。附件文件名必须与清单里的 `name` 一致，否则下载地址会 404。
+也可以手动在网页新建 `v<版本>` 的 Release，把 zip 拖进附件。附件文件名必须与清单里的 `name` 一致，否则下载地址会 404。
 
-4. 用户侧二选一配置：
-   - 设置 →「Gitee 仓库」填 `用户名/仓库名`（直接读 Release 的最新 zip 附件）；
+4. 用户侧配置（设置 → 更新与积分提醒）：
+   - 「更新源」选 gitee 或 github，「仓库」填 `用户名/仓库名`；
    - 或「更新清单地址」填 `latest.json` 的原始文件地址（优先，且能校验 SHA-256）。
 5. 关于 → 更新 → 检查更新 → 下载并安装。程序会解压到 `_update`，退出后由 `apply-update.bat` 覆盖文件并重新启动。
 
-说明：更新只替换程序文件，`config.json`、`state.json`、`accounts.json`、`browser-profile` 不会被覆盖；登录状态在数据目录里，升级不受影响。
+说明：更新只替换程序文件，`config.json`、`state.json`、`accounts.json`、`browser-profile` 不会被覆盖；登录状态在数据目录里，升级不受影响。国内直连 GitHub 较慢时，可在设置里填代理，更新器会复用该代理。
 
 ## 当前边界（如实说明）
 

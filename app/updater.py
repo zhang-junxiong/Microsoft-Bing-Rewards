@@ -33,6 +33,7 @@ from .config import APP_DIR, DATA_DIR
 from .logger import Logger
 
 GITEE_API = "https://gitee.com/api/v5/repos/{repo}/releases"
+GITHUB_API = "https://api.github.com/repos/{repo}/releases"
 USER_AGENT = f"BingRewardsDesktop/{__version__} (Windows)"
 UPDATE_DIR = DATA_DIR / "updates"
 STAGE_NAME = "_update"
@@ -110,10 +111,14 @@ class UpdateService:
         session: requests.Session | None = None,
         app_dir: Path | None = None,
         proxy: str = "",
+        provider: str = "gitee",
     ) -> None:
         self.logger = logger
         self.app_dir = Path(app_dir or APP_DIR)
         self.repo = (repo or "").strip().strip("/")
+        self.provider = (provider or "gitee").strip().lower()
+        if self.provider not in ("gitee", "github"):
+            self.provider = "gitee"
         self.manifest_url = (manifest_url or "").strip()
         self.timeout = timeout
         self.session = session or requests.Session()
@@ -131,8 +136,13 @@ class UpdateService:
     def check(self) -> ReleaseInfo | None:
         """Return the newest release when it is newer than this build."""
         if not self.configured:
-            raise UpdateError("还没有配置更新源，请先在设置里填写 Gitee 仓库或更新清单地址")
-        release = self._from_manifest() if self.manifest_url else self._from_gitee()
+            raise UpdateError("还没有配置更新源，请先在设置里填写仓库或更新清单地址")
+        if self.manifest_url:
+            release = self._from_manifest()
+        elif self.provider == "github":
+            release = self._from_github()
+        else:
+            release = self._from_gitee()
         self.state.release = release
         if release is None:
             return None
@@ -198,6 +208,44 @@ class UpdateService:
             tag=tag,
             notes=_notes(str(data.get("body") or data.get("description") or "")),
             page_url=str(data.get("html_url") or f"https://gitee.com/{self.repo}/releases"),
+            asset_url=str(asset.get("browser_download_url") or ""),
+            asset_name=str(asset.get("name") or ""),
+            size=int(asset.get("size") or 0),
+        )
+
+    def _from_github(self) -> ReleaseInfo:
+        if "/" not in self.repo:
+            raise UpdateError("仓库格式应为 用户名/仓库名，例如 yourname/BingRewardsDesktop")
+        url = GITHUB_API.format(repo=self.repo) + "/latest"
+        headers = {"Accept": "application/vnd.github+json",
+                   "X-GitHub-Api-Version": "2022-11-28"}
+        try:
+            response = self.session.get(url, headers=headers, timeout=self.timeout)
+            response.raise_for_status()
+            data = response.json()
+        except requests.HTTPError as exc:
+            status = getattr(exc.response, "status_code", 0)
+            if status == 404:
+                raise UpdateError(
+                    f"仓库不存在、未公开，或还没有发布版本：{self.repo}"
+                ) from exc
+            if status == 403:
+                raise UpdateError("GitHub 接口限流或拒绝访问，请稍后再试") from exc
+            raise UpdateError(f"访问 GitHub 失败：HTTP {status}") from exc
+        except requests.RequestException as exc:
+            raise UpdateError(f"访问 GitHub 失败：{exc}") from exc
+        except ValueError as exc:
+            raise UpdateError("GitHub 返回的内容不是 JSON") from exc
+        if not isinstance(data, dict):
+            raise UpdateError("该仓库还没有发布版本（Release）")
+        assets = data.get("assets") if isinstance(data.get("assets"), list) else []
+        asset = self._pick_asset(assets)
+        tag = str(data.get("tag_name") or data.get("name") or "")
+        return ReleaseInfo(
+            version=tag or str(data.get("name") or ""),
+            tag=tag,
+            notes=_notes(str(data.get("body") or "")),
+            page_url=str(data.get("html_url") or f"https://github.com/{self.repo}/releases"),
             asset_url=str(asset.get("browser_download_url") or ""),
             asset_name=str(asset.get("name") or ""),
             size=int(asset.get("size") or 0),

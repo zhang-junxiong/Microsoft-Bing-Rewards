@@ -48,7 +48,9 @@ def make_zip(source: Path, destination: Path) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", required=True, help="Gitee 仓库，格式 用户名/仓库名")
+    parser.add_argument("--repo", required=True, help="仓库，格式 用户名/仓库名")
+    parser.add_argument("--provider", choices=("gitee", "github"), default="gitee",
+                        help="更新源平台，默认 gitee")
     parser.add_argument("--tag", default=f"v{__version__}", help="Release 标签，默认 v<版本>")
     parser.add_argument("--source", default="",
                         help="打包目录，默认 dist/BingRewardsDesktop；--lite 时默认 Lite 目录")
@@ -72,11 +74,12 @@ def main() -> int:
     size = archive.stat().st_size
     print(f"已生成：{archive}（{size / 1048576:.1f} MB）")
     print(f"SHA-256：{digest}")
-    print(f"上传到 Release {args.tag}，文件名保持 {archive.name}")
+    print(f"上传到 {args.provider} 的 Release {args.tag}，文件名保持 {archive.name}")
 
     if not args.no_manifest:
         repo = args.repo.strip().strip("/")
-        url = (f"https://gitee.com/{repo}/releases/download/{args.tag}/{archive.name}")
+        host = "github.com" if args.provider == "github" else "gitee.com"
+        url = f"https://{host}/{repo}/releases/download/{args.tag}/{archive.name}"
         notes = args.notes or f"v{__version__}"
         if args.lite:
             notes += "（轻量更新包，不含 Chrome，沿用本地已有的 chrome 目录）"
@@ -88,7 +91,7 @@ def main() -> int:
             "name": archive.name,
             "sha256": digest,
             "size": size,
-            "page_url": f"https://gitee.com/{repo}/releases/tag/{args.tag}",
+            "page_url": f"https://{host}/{repo}/releases/tag/{args.tag}",
         }
         target = destination / "latest.json"
         target.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
