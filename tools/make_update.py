@@ -50,16 +50,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="Gitee 仓库，格式 用户名/仓库名")
     parser.add_argument("--tag", default=f"v{__version__}", help="Release 标签，默认 v<版本>")
-    parser.add_argument("--source", default=str(ROOT / "dist" / NAME),
-                        help="打包目录，默认 dist/BingRewardsDesktop")
+    parser.add_argument("--source", default="",
+                        help="打包目录，默认 dist/BingRewardsDesktop；--lite 时默认 Lite 目录")
+    parser.add_argument("--lite", action="store_true",
+                        help="生成不含 Chrome 的轻量更新包（Gitee 单附件上限 100MB）")
     parser.add_argument("--notes", default="", help="更新说明，写入 latest.json")
     parser.add_argument("--no-manifest", action="store_true", help="只生成 zip")
     args = parser.parse_args()
 
-    source = Path(args.source).resolve()
+    default_source = ROOT / "dist" / (NAME + ("-Lite" if args.lite else ""))
+    source = Path(args.source).resolve() if args.source else default_source
+    asset_name = f"{NAME}{'-Lite' if args.lite else ''}-{__version__}.zip"
     destination = ROOT / "dist"
     destination.mkdir(exist_ok=True)
-    archive = destination / f"{NAME}-{__version__}.zip"
+    archive = destination / asset_name
     if archive.exists():
         archive.unlink()
     make_zip(source, archive)
@@ -73,10 +77,13 @@ def main() -> int:
     if not args.no_manifest:
         repo = args.repo.strip().strip("/")
         url = (f"https://gitee.com/{repo}/releases/download/{args.tag}/{archive.name}")
+        notes = args.notes or f"v{__version__}"
+        if args.lite:
+            notes += "（轻量更新包，不含 Chrome，沿用本地已有的 chrome 目录）"
         manifest = {
             "version": __version__,
             "tag": args.tag,
-            "notes": args.notes or f"v{__version__}",
+            "notes": notes,
             "url": url,
             "name": archive.name,
             "sha256": digest,

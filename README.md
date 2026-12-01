@@ -303,10 +303,12 @@ build.bat --both
 2. 打包并生成清单：
 
 ```bash
-python tools/make_update.py --repo 用户名/仓库名 --notes "本次更新说明"
+python tools/make_update.py --repo 用户名/仓库名 --lite --notes "本次更新说明"
 ```
 
-输出 `dist/BingRewardsDesktop-<版本>.zip` 和 `dist/latest.json`（含版本、下载地址、SHA-256、大小）。
+输出 `dist/BingRewardsDesktop-Lite-<版本>.zip` 和 `dist/latest.json`（含版本、下载地址、SHA-256、大小）。
+
+> Gitee 的 Release 单个附件上限 100MB，完整包内含 Chrome（约 310MB）传不上去，所以自动更新使用轻量包：只替换 exe、`_internal` 和资源文件，安装目录里原有的 `chrome/` 会保留。首次安装仍然分发完整包。
 
 3. 创建 Gitee Release 并上传附件（需要「设置 → 私人令牌」生成的令牌，勾选 `projects`）：
 
