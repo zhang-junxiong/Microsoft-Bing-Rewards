@@ -191,7 +191,7 @@ class Config:
     cycle_interval_minutes: int = 30
     cycle_search_gap_seconds: int = 40
     # Updates: a Gitee release (owner/repo) or a JSON manifest you control.
-    update_repo: str = ""
+    update_repo: str = "zjx021109/microsoft-bing-rewards"
     update_manifest_url: str = ""
     check_updates_on_start: bool = True
     # Warn when the balance drops by at least this many points between reads.
