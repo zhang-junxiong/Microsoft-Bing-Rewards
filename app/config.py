@@ -191,8 +191,8 @@ class Config:
     cycle_interval_minutes: int = 30
     cycle_search_gap_seconds: int = 40
     # Updates: a Gitee/GitHub release (owner/repo) or a JSON manifest.
-    update_provider: str = "gitee"  # gitee | github
-    update_repo: str = "zjx021109/microsoft-bing-rewards"
+    update_provider: str = "github"  # gitee | github
+    update_repo: str = "zhang-junxiong/Microsoft-Bing-Rewards"
     update_manifest_url: str = ""
     check_updates_on_start: bool = True
     # Warn when the balance drops by at least this many points between reads.

@@ -271,8 +271,8 @@ python tools/install_schedule.py             # 实际注册
 | `schedule_enabled` / `schedule_hour` / `schedule_minute` / `schedule_jitter_minutes` | 程序内定时 | `false` / `9` / `0` / `30` |
 | `appearance` | `system` / `light` / `dark` | `system` |
 | `headless` | 一次跑完时隐藏浏览器。后台挂机始终隐藏，手动打开官网始终可见 | `true` |
-| `update_provider` | `gitee` / `github` | `gitee` |
-| `update_repo` | 仓库 `用户名/仓库名`，读取最新 Release 的 zip | `zjx021109/microsoft-bing-rewards` |
+| `update_provider` | `gitee` / `github` | `github` |
+| `update_repo` | 仓库 `用户名/仓库名`，读取最新 Release 的 zip | `zhang-junxiong/Microsoft-Bing-Rewards` |
 | `update_manifest_url` | 更新清单 JSON 地址，优先于仓库，可校验 SHA-256 | 空 |
 | `check_updates_on_start` | 启动后自动检查更新 | `true` |
 | `balance_drop_alert` | 积分一次减少超过该值就提醒，0 关闭 | `500` |

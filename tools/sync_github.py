@@ -62,6 +62,12 @@ class GitHub:
             return response.json()
         raise RuntimeError(f"{path} 连续失败，已停止")
 
+    def patch(self, path: str, payload: dict) -> dict:
+        response = self.session.patch(self._url(path), json=payload, timeout=TIMEOUT)
+        if response.status_code >= 400:
+            raise RuntimeError(f"{path} 失败：HTTP {response.status_code} {response.text[:300]}")
+        return response.json()
+
     def get(self, path: str) -> dict:
         response = self.session.get(self._url(path), timeout=TIMEOUT)
         if response.status_code in (404, 409):
@@ -107,6 +113,8 @@ def main() -> int:
     parser.add_argument("--branch", default="main")
     parser.add_argument("--tag", default="", help="额外创建的轻量标签，例如 v0.8.0")
     parser.add_argument("--token", default="", help="默认读 GITHUB_TOKEN")
+    parser.add_argument("--force", action="store_true",
+                        help="分支已存在时强制覆盖（用本地历史替换远端）")
     args = parser.parse_args()
 
     token = args.token or os.environ.get("GITHUB_TOKEN", "")
@@ -118,8 +126,8 @@ def main() -> int:
 
     api = GitHub(args.repo, token)
     existing = api.get(f"/git/ref/heads/{args.branch}")
-    if existing:
-        print(f"分支 {args.branch} 已存在，脚本只用于空仓库；请改用 git push 或先删除该分支。")
+    if existing and not args.force:
+        print(f"分支 {args.branch} 已存在。确认要用本地历史覆盖，请加 --force。")
         return 1
 
     commits = git("rev-list", "--reverse", args.branch).split()
@@ -149,11 +157,22 @@ def main() -> int:
         subject = message.splitlines()[0] if message else ""
         print(f"[{index}/{len(commits)}] {parent[:8]} {subject}")
 
-    api.post("/git/refs", {"ref": f"refs/heads/{args.branch}", "sha": parent})
-    print(f"已创建分支 {args.branch} -> {parent[:8]}")
+    if existing:
+        api.patch(f"/git/refs/heads/{args.branch}", {"sha": parent, "force": True})
+        print(f"已强制更新分支 {args.branch} -> {parent[:8]}")
+    else:
+        api.post("/git/refs", {"ref": f"refs/heads/{args.branch}", "sha": parent})
+        print(f"已创建分支 {args.branch} -> {parent[:8]}")
     if args.tag:
-        api.post("/git/refs", {"ref": f"refs/tags/{args.tag}", "sha": parent})
-        print(f"已创建标签 {args.tag}")
+        tag_ref = api.get(f"/git/ref/tags/{args.tag}")
+        if tag_ref and args.force:
+            api.patch(f"/git/refs/tags/{args.tag}", {"sha": parent, "force": True})
+            print(f"已更新标签 {args.tag}")
+        elif tag_ref:
+            print(f"标签 {args.tag} 已存在，跳过")
+        else:
+            api.post("/git/refs", {"ref": f"refs/tags/{args.tag}", "sha": parent})
+            print(f"已创建标签 {args.tag}")
     print("同步完成。")
     return 0
 
