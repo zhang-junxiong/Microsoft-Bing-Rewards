@@ -194,6 +194,8 @@ class Config:
     update_provider: str = "github"  # gitee | github
     update_repo: str = "zhang-junxiong/Microsoft-Bing-Rewards"
     update_manifest_url: str = ""
+    # Optional download mirror prefix for GitHub assets, e.g. https://gh-proxy.com/
+    update_mirror: str = ""
     check_updates_on_start: bool = True
     # Warn when the balance drops by at least this many points between reads.
     balance_drop_alert: int = 500
@@ -248,6 +250,9 @@ class Config:
         repo = self.update_repo.strip().strip("/")
         if self.update_provider not in ("gitee", "github"):
             raise ConfigFieldError("update_provider", "更新源只能是 gitee / github")
+        mirror = self.update_mirror.strip()
+        if mirror and not re.match(r"https?://", mirror):
+            raise ConfigFieldError("update_mirror", "下载镜像需要以 http:// 或 https:// 开头")
         if repo and not re.fullmatch(r"[\w.\-]+/[\w.\-]+", repo):
             raise ConfigFieldError("update_repo", "更新仓库格式应为 用户名/仓库名")
         manifest = self.update_manifest_url.strip()

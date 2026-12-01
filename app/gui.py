@@ -910,10 +910,12 @@ class App:
         self._field(group, 0, "更新源", "update_provider", kind="combo",
                    values=("gitee", "github"), width=14)
         self._field(group, 1, "仓库", "update_repo", "格式：用户名/仓库名", width=30)
-        self._field(group, 2, "更新清单地址（可选）", "update_manifest_url",
+        self._field(group, 2, "下载镜像（可选）", "update_mirror",
+                   "如 https://gh-proxy.com/，留空直连", width=40)
+        self._field(group, 3, "更新清单地址（可选）", "update_manifest_url",
                    "优先于仓库；含 version/url/sha256", width=46)
-        self._field(group, 3, "启动时检查更新", "check_updates_on_start", kind="check")
-        self._field(group, 4, "积分异常提醒阈值", "balance_drop_alert",
+        self._field(group, 4, "启动时检查更新", "check_updates_on_start", kind="check")
+        self._field(group, 5, "积分异常提醒阈值", "balance_drop_alert",
                    "减少超过该值就提醒，0 关闭", width=12)
 
         group = self._add_section(content, "定时", "程序运行时，到点提醒你查看概览。更改时间后点击保存。")
@@ -1081,6 +1083,7 @@ class App:
         return UpdateService(
             self.logger, self.config.update_repo, self.config.update_manifest_url,
             proxy=self.config.proxy_server, provider=self.config.update_provider,
+            mirror=self.config.update_mirror,
         )
 
     def _show_update_actions(self, release) -> None:
@@ -1312,6 +1315,7 @@ class App:
             "cycle_search_gap_seconds": str(self.config.cycle_search_gap_seconds),
             "update_provider": self.config.update_provider,
             "update_repo": self.config.update_repo,
+            "update_mirror": self.config.update_mirror,
             "update_manifest_url": self.config.update_manifest_url,
             "balance_drop_alert": str(self.config.balance_drop_alert),
         }

@@ -1,4 +1,4 @@
-# Bing Rewards Desktop（本地版 v0.8.3）
+# Bing Rewards Desktop（本地版 v0.8.4）
 
 一个本地桌面工具：**tkinter GUI + Playwright CDP** 驱动软件内置的 Chrome，完成 Microsoft Rewards 搜索、Daily Set、更多活动和部分领取类任务。
 
@@ -14,6 +14,13 @@
 首次使用桌面版，点「打开奖励页并登录」。手动操作版点「打开官网 / 登录」，登录后回到首页点「刷新今日进度」。移动程序时，请复制所选 EXE 所在的整个目录，包括 `_internal`。
 
 从源码启动需要带 tkinter 的 Python 3.10 或更高版本。在项目根目录运行 `python -m pip install -r requirements.txt`，然后执行 `python main.py`（桌面版）或 `python manual_main.py`（手动操作版）。
+
+## v0.8.4 更新包瘦身与国内下载
+
+- 自动更新优先选**轻量包**（约 66MB，不含 Chrome），不再每次下载 310MB 完整包；安装目录里已有的 `chrome/` 会保留。
+- 设置页新增「下载镜像」：填 `https://gh-proxy.com/` 之类的 GitHub 加速前缀，更新器会把附件地址改写成「镜像 + 原地址」。
+- 下载读超时改为 120 秒，卡住的连接会尽快报错而不是一直等。
+- Release 同时上传完整包和轻量包：新装用户下完整包，老用户自动更新走轻量包。
 
 ## v0.8.3 账号名 / 积分读取修复
 
@@ -286,6 +293,7 @@ python tools/install_schedule.py             # 实际注册
 | `update_provider` | `gitee` / `github` | `github` |
 | `update_repo` | 仓库 `用户名/仓库名`，读取最新 Release 的 zip | `zhang-junxiong/Microsoft-Bing-Rewards` |
 | `update_manifest_url` | 更新清单 JSON 地址，优先于仓库，可校验 SHA-256 | 空 |
+| `update_mirror` | GitHub 附件下载镜像前缀，例如 `https://gh-proxy.com/` | 空 |
 | `check_updates_on_start` | 启动后自动检查更新 | `true` |
 | `balance_drop_alert` | 积分一次减少超过该值就提醒，0 关闭 | `500` |
 

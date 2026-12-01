@@ -112,6 +112,7 @@ class UpdateService:
         app_dir: Path | None = None,
         proxy: str = "",
         provider: str = "gitee",
+        mirror: str = "",
     ) -> None:
         self.logger = logger
         self.app_dir = Path(app_dir or APP_DIR)
@@ -120,6 +121,7 @@ class UpdateService:
         if self.provider not in ("gitee", "github"):
             self.provider = "gitee"
         self.manifest_url = (manifest_url or "").strip()
+        self.mirror = (mirror or "").strip()
         self.timeout = timeout
         self.session = session or requests.Session()
         self.session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
@@ -267,11 +269,17 @@ class UpdateService:
                 if isinstance(item, dict)
                 and str(item.get("name") or item.get("browser_download_url") or "").lower().endswith(".zip")]
         candidates = zips or [item for item in assets if isinstance(item, dict)]
+        # Updates never need the bundled Chrome, so the small package wins.
         for item in candidates:
-            name = str(item.get("name") or "").lower()
-            if "lite" not in name:
+            if "lite" in str(item.get("name") or "").lower():
                 return item
         return candidates[0] if candidates else {}
+
+    def asset_url(self, url: str) -> str:
+        """Apply an optional download mirror prefix (e.g. https://gh-proxy.com/)."""
+        if not self.mirror:
+            return url
+        return f"{self.mirror.rstrip('/')}/{url.lstrip('/')}"
 
     # --------------------------------------------------------------- download
 
@@ -282,13 +290,14 @@ class UpdateService:
     ) -> Path:
         if not release.asset_url:
             raise UpdateError("该版本没有可下载的安装包（zip 附件）")
+        url = self.asset_url(release.asset_url)
         UPDATE_DIR.mkdir(parents=True, exist_ok=True)
         name = release.asset_name or Path(release.asset_url.split("?")[0]).name
         name = re.sub(r"[^\w.\-]+", "_", name) or f"BingRewardsDesktop-{release.version}.zip"
         target = UPDATE_DIR / name
         partial = target.with_suffix(target.suffix + ".part")
         try:
-            with self.session.get(release.asset_url, stream=True, timeout=self.timeout) as response:
+            with self.session.get(url, stream=True, timeout=(30, 120)) as response:
                 response.raise_for_status()
                 total = int(response.headers.get("Content-Length") or release.size or 0)
                 done = 0

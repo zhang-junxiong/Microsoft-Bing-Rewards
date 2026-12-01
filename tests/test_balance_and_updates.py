@@ -238,7 +238,7 @@ class TestUpdateService(unittest.TestCase):
         with self.assertRaises(UpdateError):
             service.check()
 
-    def test_gitee_release_prefers_full_zip_over_lite(self) -> None:
+    def test_gitee_release_prefers_lite_zip(self) -> None:
         payload = {
             "tag_name": "v0.9.1",
             "body": "notes",
@@ -254,7 +254,7 @@ class TestUpdateService(unittest.TestCase):
                                 session=FakeSession([FakeResponse(payload)]),
                                 app_dir=self.app)
         release = service.check()
-        self.assertEqual(release.asset_url, "https://gitee.com/full.zip")
+        self.assertEqual(release.asset_url, "https://gitee.com/lite.zip")
         self.assertEqual(release.version, "v0.9.1")
 
     def test_gitee_falls_back_to_release_list(self) -> None:
@@ -303,7 +303,7 @@ class TestUpdateService(unittest.TestCase):
         self.assertTrue((staged / "BingRewardsDesktop.exe").is_file())
         self.assertTrue((staged / "_internal" / "base_library.zip").is_file())
 
-    def test_github_release_prefers_full_zip(self) -> None:
+    def test_github_release_prefers_lite_zip(self) -> None:
         payload = {
             "tag_name": "v0.9.3",
             "body": "github notes",
@@ -321,8 +321,8 @@ class TestUpdateService(unittest.TestCase):
                                 app_dir=self.app, provider="github")
         release = service.check()
         self.assertEqual(release.version, "v0.9.3")
-        self.assertEqual(release.asset_name, "BingRewardsDesktop-0.9.3.zip")
-        self.assertEqual(release.asset_url, "https://github.com/u/r/releases/download/v0.9.3/full.zip")
+        self.assertEqual(release.asset_name, "BingRewardsDesktop-Lite-0.9.3.zip")
+        self.assertEqual(release.asset_url, "https://github.com/u/r/releases/download/v0.9.3/lite.zip")
         self.assertTrue(session.urls[0].startswith("https://api.github.com/repos/u/r/releases"))
 
     def test_github_missing_release_is_reported(self) -> None:
@@ -332,6 +332,16 @@ class TestUpdateService(unittest.TestCase):
         with self.assertRaises(UpdateError) as caught:
             service.check()
         self.assertIn("还没有发布版本", str(caught.exception))
+
+    def test_download_mirror_prefix(self) -> None:
+        service = UpdateService(None, repo="u/r", session=FakeSession([]),
+                                app_dir=self.app, mirror="https://gh-proxy.com/")
+        self.assertEqual(
+            service.asset_url("https://github.com/u/r/releases/download/v1/a.zip"),
+            "https://gh-proxy.com/https://github.com/u/r/releases/download/v1/a.zip",
+        )
+        plain = UpdateService(None, repo="u/r", session=FakeSession([]), app_dir=self.app)
+        self.assertEqual(plain.asset_url("https://x/y.zip"), "https://x/y.zip")
 
     def test_unknown_provider_falls_back_to_gitee(self) -> None:
         service = UpdateService(None, repo="u/r", session=FakeSession([]),
