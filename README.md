@@ -1,4 +1,4 @@
-# Bing Rewards Desktop（本地版 v0.8.0）
+# Bing Rewards Desktop（本地版 v0.8.2）
 
 一个本地桌面工具：**tkinter GUI + Playwright CDP** 驱动软件内置的 Chrome，完成 Microsoft Rewards 搜索、Daily Set、更多活动和部分领取类任务。
 
@@ -14,6 +14,11 @@
 首次使用桌面版，点「打开奖励页并登录」。手动操作版点「打开官网 / 登录」，登录后回到首页点「刷新今日进度」。移动程序时，请复制所选 EXE 所在的整个目录，包括 `_internal`。
 
 从源码启动需要带 tkinter 的 Python 3.10 或更高版本。在项目根目录运行 `python -m pip install -r requirements.txt`，然后执行 `python main.py`（桌面版）或 `python manual_main.py`（手动操作版）。
+
+## v0.8.2 更新源指向 GitHub
+
+- 默认更新源改为 `github` / `zhang-junxiong/Microsoft-Bing-Rewards`，新装机器开箱即可检查更新。
+- 完整包（含 Chrome）直接放在 GitHub Release，单文件 2GB 上限，不再受 Gitee 100MB 限制。
 
 ## v0.8.1 登录入口修复
 
