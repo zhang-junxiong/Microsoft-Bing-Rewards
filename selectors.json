@@ -1,0 +1,35 @@
+{
+  "task_candidates": [
+    "a[href*='quest']",
+    "a[href*='task']",
+    "a[href*='earn']",
+    "button:not([disabled])",
+    "a[role='button']:not([disabled])"
+  ],
+  "task_cards": [
+    "a[target='_blank'][href*='bing.com']",
+    "a[target='_blank'][href*='rewards.bing.com']",
+    "a[href*='/search?q=']",
+    "a[href*='quest']"
+  ],
+  "task_keywords": [
+    "完成", "开始", "去", "投票", "测验", "阅读", "打卡", "任务",
+    "complete", "start", "earn", "quest", "poll", "quiz"
+  ],
+  "done_keywords": [
+    "已完成", "完成 ✓", "已领取", "completed", "done", "claimed"
+  ],
+  "points": [
+    "#availablePoints",
+    "[data-bi-id='available-points']",
+    "#id_rc",
+    ":is(header, [role='banner'], #id_rh) .rewards-points"
+  ],
+  "task_domains": [
+    "rewards.bing.com", "www.bing.com", "bing.com", "microsoft.com", "msn.com", "live.com"
+  ],
+  "anomaly_markers": [
+    "验证码", "captcha", "unusual traffic", "异常流量",
+    "verify you are human", "人机验证"
+  ]
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "default",
+    "profile_dir": "browser-profile",
+    "proxy": "",
+    "enabled": true
+  },
+  {
+    "name": "alt",
+    "profile_dir": "profiles/alt",
+    "proxy": "http://127.0.0.1:7890",
+    "enabled": false
+  }
+]
