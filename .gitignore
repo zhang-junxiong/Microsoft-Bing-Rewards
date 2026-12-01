@@ -17,5 +17,4 @@ BingRewardsDesktop.spec
 .vscode/
 .idea/
 .workbuddy/
-build.log
-build-lite.log
+build*.log
