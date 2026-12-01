@@ -335,6 +335,15 @@ set GITHUB_TOKEN=你的令牌
 python tools/publish_release.py --provider github --repo 用户名/仓库名 --tag v0.8.0 --file dist/BingRewardsDesktop-0.8.0.zip
 ```
 
+如果本机访问 `github.com:443` 被阻断（`git push` 报 CONNECT 失败），但 `api.github.com` 可访问，可以用 API 同步空仓库：
+
+```bash
+set GITHUB_TOKEN=你的令牌
+python tools/sync_github.py --repo 用户名/仓库名 --tag v0.8.0
+```
+
+它会把本地每个提交的 blob / tree / commit 依次写入 GitHub，保留提交说明和时间。
+
 也可以手动在网页新建 `v<版本>` 的 Release，把 zip 拖进附件。附件文件名必须与清单里的 `name` 一致，否则下载地址会 404。
 
 4. 用户侧配置（设置 → 更新与积分提醒）：
