@@ -308,7 +308,15 @@ python tools/make_update.py --repo 用户名/仓库名 --notes "本次更新说�
 
 输出 `dist/BingRewardsDesktop-<版本>.zip` 和 `dist/latest.json`（含版本、下载地址、SHA-256、大小）。
 
-3. 在 Gitee 建一个标签为 `v<版本>` 的 Release，把 zip 作为附件上传。附件文件名必须与清单里的 `name` 一致，否则下载地址会 404。
+3. 创建 Gitee Release 并上传附件（需要「设置 → 私人令牌」生成的令牌，勾选 `projects`）：
+
+```bash
+set GITEE_TOKEN=你的令牌
+python tools/publish_release.py --tag v0.8.0 --file dist/BingRewardsDesktop-0.8.0.zip
+```
+
+也可以手动在 Gitee 网页新建 `v<版本>` 的 Release，把 zip 拖进附件。附件文件名必须与清单里的 `name` 一致，否则下载地址会 404。
+
 4. 用户侧二选一配置：
    - 设置 →「Gitee 仓库」填 `用户名/仓库名`（直接读 Release 的最新 zip 附件）；
    - 或「更新清单地址」填 `latest.json` 的原始文件地址（优先，且能校验 SHA-256）。
