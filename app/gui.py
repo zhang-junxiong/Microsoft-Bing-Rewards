@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import queue
 import sys
+import time
 import threading
 import tkinter as tk
 import webbrowser
@@ -141,6 +142,10 @@ class App:
         self._log_level.trace_add("write", self._log_filters_changed)
         self._log_search.trace_add("write", self._log_filters_changed)
         self._jobs: queue.Queue = queue.Queue()
+        # Tk is single-threaded: worker threads must not call widgets or
+        # root.after directly, so they hand callables/text over to _poll.
+        self._ui_queue: queue.Queue = queue.Queue()
+        self._status_queue: queue.Queue = queue.Queue()
         self._browser_busy = False
         self._browser_thread: threading.Thread | None = None
         self._browser_cancel = threading.Event()
@@ -764,9 +769,20 @@ class App:
         canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
+        pending = {"id": None}
+
         def sync(_event=None) -> None:
-            canvas.configure(scrollregion=canvas.bbox("all"))
-            canvas.itemconfig(window, width=canvas.winfo_width())
+            # Resizing fires <Configure> for every child; coalesce them or the
+            # canvas recomputes its bbox dozens of times per drag.
+            if pending["id"] is not None:
+                return
+
+            def apply():
+                pending["id"] = None
+                canvas.configure(scrollregion=canvas.bbox("all"))
+                canvas.itemconfig(window, width=canvas.winfo_width())
+
+            pending["id"] = canvas.after_idle(apply)
 
         inner.bind("<Configure>", sync)
         canvas.bind("<Configure>", sync)
@@ -1114,7 +1130,7 @@ class App:
                 release, error = None, str(exc)
             except Exception as exc:  # pragma: no cover - defensive
                 release, error = None, f"检查更新失败：{exc}"
-            self.root.after(0, lambda: done(release, error))
+            self._post_ui(lambda: done(release, error))
 
         def done(release, error: str) -> None:
             self._update_busy = False
@@ -1166,7 +1182,7 @@ class App:
 
         def progress(done_bytes: int, total: int) -> None:
             percent = int(done_bytes * 100 / total) if total else 0
-            self.root.after(0, lambda: self._show_download_progress(
+            self._post_ui(lambda: self._show_download_progress(
                 release.version, percent, done_bytes, total))
 
         def work() -> None:
@@ -1178,7 +1194,7 @@ class App:
                 result, error = None, str(exc)
             except Exception as exc:  # pragma: no cover - defensive
                 result, error = None, f"下载更新失败：{exc}"
-            self.root.after(0, lambda: done(result, error))
+            self._post_ui(lambda: done(result, error))
 
         def done(result, error: str) -> None:
             self._update_busy = False
@@ -1617,7 +1633,7 @@ class App:
             else:
                 return
             info(self.root, self.palette, "检测到需要人工处理", f"{message}\n\n{advice}")
-        self.root.after(0, show)
+        self._post_ui(show)
 
     def _reset_today(self) -> None:
         if self._view_profile in self.engine.identity_pending or not self.engine.account_label(self._view_profile):
@@ -1836,15 +1852,29 @@ class App:
         def work():
             controller = self._controller(profile, headless=True)
             try:
+                self._set_status_async("正在启动浏览器…")
                 page = controller.start(read_only=True)
                 controller.check_cancelled()
+                self._set_status_async("正在核验登录状态…")
                 ok, message = controller.check_login(page)
                 controller.check_cancelled()
                 if not ok:
                     return message, None, None
                 identity = controller.read_account_identity(page)
                 controller.check_cancelled()
-                progress = RewardsAPI(self.logger, controller.stop_event).read_today(page)
+                self._set_status_async("正在读取积分与任务…")
+                # 自动兑换 only changes when a redemption happens, so checking
+                # it once per half day keeps refreshes fast.
+                engine = getattr(self, "engine", None)
+                key = self._account_view_key(profile) if engine is not None else None
+                last = engine.balances.last(key) if (engine is not None and key) else None
+                want = not (
+                    last is not None and last.auto_redeem
+                    and time.time() - last.checked_at < 12 * 3600
+                )
+                progress = RewardsAPI(self.logger, controller.stop_event).read_today(
+                    page, want_auto_redeem=want
+                )
                 controller.check_cancelled()
                 if identity.email:
                     last_identity = controller.read_account_identity(page)
@@ -2055,6 +2085,8 @@ class App:
             return
         self._receive_schedule_reminder()
         self._drain_identity_requests()
+        self._drain_ui()
+        self._drain_status()
         self._drain_jobs()
         lines = self.logger.drain()
         if lines:
@@ -2074,6 +2106,36 @@ class App:
                 self._refresh_log_if_needed()
         interval = 200 if visible and (running or self._browser_busy) else 1000
         self._poll_after = self.root.after(interval, self._poll)
+
+    def _post_ui(self, action) -> None:
+        """Queue a callable for the UI thread (safe from any worker)."""
+        self._ui_queue.put(action)
+
+    def _drain_ui(self) -> None:
+        for _ in range(32):
+            try:
+                action = self._ui_queue.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                action()
+            except Exception as exc:  # pragma: no cover - defensive
+                self.logger.warn(f"界面回调失败：{exc}")
+
+    def _set_status_async(self, text: str) -> None:
+        queue_ = getattr(self, "_status_queue", None)
+        if queue_ is not None:
+            queue_.put(text)
+
+    def _drain_status(self) -> None:
+        text = None
+        while True:
+            try:
+                text = self._status_queue.get_nowait()
+            except queue.Empty:
+                break
+        if text and hasattr(self, "browser_status"):
+            self.browser_status.configure(text=text, fg=self.palette["muted"])
 
     def _sync_view_account(self) -> None:
         profile = self._view_profile

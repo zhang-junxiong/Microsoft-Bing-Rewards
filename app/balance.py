@@ -332,11 +332,19 @@ class BalanceReader:
         *,
         token: str = "",
         full: bool = False,
+        want_auto_redeem: bool | None = None,
         country: str = "cn",
         known: list[str] | None = None,
         on_error: Callable[[str], None] | None = None,
     ) -> BalanceReading:
-        """Read the balance; ``full`` also prefers the flyout for 自动兑换 state."""
+        """Read the balance, cheapest surface first.
+
+        ``want_auto_redeem`` (defaults to ``full``) opens the Bing flyout, the
+        only source for 自动兑换. It costs a tab and a navigation, so a caller
+        that already knows the state can skip it.
+        """
+        if want_auto_redeem is None:
+            want_auto_redeem = full
         errors: list[str] = []
         host = ""
         try:
@@ -346,35 +354,52 @@ class BalanceReader:
         except Exception:
             pass
 
-        attempts: list[Callable[[], BalanceReading]] = []
-        if full:
-            # Opening the flyout costs a tab, so only the deliberate reads
-            # (run start/end, manual refresh) do it. Task verification uses the
-            # cheap in-page reads above and must never steal focus.
-            attempts.append(lambda: self.from_flyout(page))
-            if host == REWARDS_HOST:
-                attempts.append(lambda: self.from_userinfo_api(page))
-            attempts.append(lambda: self.from_dom(page, known))
-        else:
-            # Fast path: the rendered page first, then the JSON endpoint.
-            attempts.append(lambda: self.from_dom(page, known))
-            if host == REWARDS_HOST:
-                attempts.append(lambda: self.from_userinfo_api(page))
-        if token:
-            attempts.append(lambda: self._from_dapi(token, country))
-
-        for attempt in attempts:
+        # The header aria-label carries the balance on the 2026 dashboard, so
+        # most reads finish without opening another tab.
+        base: BalanceReading | None = None
+        for attempt in (lambda: self.from_dom(page, known),
+                        lambda: self.from_userinfo_api(page) if host == REWARDS_HOST
+                        else BalanceReading(None, error="")):
             try:
                 reading = attempt()
             except Exception as exc:  # pragma: no cover - defensive
                 errors.append(str(exc))
                 continue
             if reading.ok:
+                base = reading
+                break
+            if reading.error:
+                errors.append(reading.error)
+
+        if base is not None and not want_auto_redeem:
+            self.last_source = base.source
+            self.last_error = ""
+            if errors and on_error:
+                on_error("；".join(errors))
+            return base
+
+        flyout = self.from_flyout(page)
+        if flyout.ok:
+            self.last_source = flyout.source
+            self.last_error = ""
+            if errors and on_error:
+                on_error("；".join(errors))
+            return flyout
+        errors.append(flyout.error)
+        if base is not None:
+            self.last_source = base.source
+            self.last_error = ""
+            if on_error:
+                on_error("；".join(errors))
+            return base
+
+        if token:
+            reading = self._from_dapi(token, country)
+            if reading.ok:
                 self.last_source = reading.source
                 self.last_error = ""
                 return reading
-            if reading.error:
-                errors.append(reading.error)
+            errors.append(reading.error)
 
         self.last_error = "；".join(errors[-3:]) or "未能读取积分"
         if on_error:

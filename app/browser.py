@@ -652,7 +652,7 @@ class BrowserController:
 
     def check_login(self, page: Optional[Page] = None) -> tuple[bool, str]:
         page = self.open_rewards(page)
-        page.wait_for_timeout(1500)
+        page.wait_for_timeout(600)
         if "login.live.com" in page.url:
             return False, "页面跳转到了登录页，请先登录 Microsoft 账户"
 
@@ -669,10 +669,14 @@ class BrowserController:
             return False, "未检测到登录状态，请在打开的奖励页面手动登录微软账户"
 
         points = self.read_points(page)
-        html = page.content()
-        signed_out_hint = any(
-            marker in html for marker in ("Sign out", "退出登录", "注销")
-        )
+        # Reading the whole document is expensive; only do it when the cheap
+        # signals were inconclusive.
+        signed_out_hint = False
+        if avatar == 0 and points is None:
+            html = page.content()
+            signed_out_hint = any(
+                marker in html for marker in ("Sign out", "退出登录", "注销")
+            )
         if avatar > 0 or points is not None or signed_out_hint:
             evidence = f"，积分 {points}" if points is not None else ""
             return True, f"已登录（检测到账户状态{evidence}）"

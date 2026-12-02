@@ -76,7 +76,7 @@ class RewardsAPI:
                 wait_until="domcontentloaded",
                 timeout=30000,
             )
-            page.wait_for_timeout(1200)
+            page.wait_for_timeout(500)
             return (response is None or response.ok) and self._at_source(page, paths)
         except Exception as exc:
             self.last_error = str(exc)
@@ -112,7 +112,8 @@ class RewardsAPI:
             return None
         return result
 
-    def read_balance(self, page: Page, *, full: bool = False) -> BalanceReading:
+    def read_balance(self, page: Page, *, full: bool = False,
+                     want_auto_redeem: bool | None = None) -> BalanceReading:
         """Read the balance from whichever surface answers (DOM, API or flyout)."""
         if self.stop_event.is_set():
             return BalanceReading(None, error="已取消")
@@ -120,8 +121,12 @@ class RewardsAPI:
             page,
             token=self.token,
             full=full,
+            want_auto_redeem=want_auto_redeem,
             known=self.selectors.points_selectors,
-            on_error=lambda message: self.logger.debug(f"积分读取：{message}"),
+            on_error=lambda message: (
+                self.logger.warn(f"积分读取：{message}") if full
+                else self.logger.debug(f"积分读取：{message}")
+            ),
         )
         if reading.ok:
             self.last_balance = reading
@@ -195,13 +200,23 @@ class RewardsAPI:
             response = page.goto(f"{REWARDS_BASE}/earn", wait_until="domcontentloaded", timeout=30000)
             if (response is not None and not response.ok) or not self._at_source(page, ("/earn",)):
                 return TaskListing([], "未能打开更多活动页")
-            page.wait_for_timeout(2500)
         except Exception as exc:
             self.logger.warn(f"打开 earn 页失败：{exc}")
             return TaskListing([], "未能打开更多活动页")
         if self.stop_event.is_set():
             return TaskListing([], "刷新已取消")
-        cards = self._read_cards(page, DOM_CARDS_JS)
+        # Poll for the cards instead of sleeping a fixed 2.5s: they usually
+        # appear in ~300ms, and a slow network still gets the full window.
+        cards = None
+        deadline = time.time() + 2.5
+        while time.time() < deadline:
+            cards = self._read_cards(page, DOM_CARDS_JS)
+            if cards:
+                break
+            if self.stop_event.is_set():
+                return TaskListing([], "刷新已取消")
+            page.wait_for_timeout(200)
+        page.wait_for_timeout(150)
         quest_cards = self._read_cards(page, QUEST_CARDS_JS)
         tasks: list[RewardsTask] = []
         seen: set[str] = set()
@@ -299,12 +314,13 @@ class RewardsAPI:
                                        snapshot.raw, snapshot.daily_error, reading)
         return snapshot
 
-    def read_today(self, page: Page) -> TodayProgress:
+    def read_today(self, page: Page, *, want_auto_redeem: bool = True) -> TodayProgress:
         """Read the dashboard and earn page independently for a manual refresh."""
-        # A full read also opens the Bing Rewards flyout, which is the only
-        # place that exposes the account's 自动兑换 (auto-redeem) state.
-        reading = self.read_balance(page, full=True)
-        snapshot = self.get_snapshot(page, refresh=True)
+        reading = self.read_balance(page, full=want_auto_redeem,
+                                    want_auto_redeem=want_auto_redeem)
+        # check_login already opened the dashboard; only navigate when we are
+        # not there, otherwise every refresh pays for a second page load.
+        snapshot = self.get_snapshot(page) if self._ensure_rewards(page) else None
         checked_at = time.time()
         if snapshot is None:
             points = reading.points

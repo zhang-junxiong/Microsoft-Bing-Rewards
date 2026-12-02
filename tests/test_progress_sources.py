@@ -59,7 +59,8 @@ class OfflinePage:
     """Allow only reads from the two source pages in these offline scenarios."""
 
     def __init__(self):
-        self.url = f"{REWARDS_BASE}/dashboard"
+        # Start away from the dashboard so read_today still navigates to it.
+        self.url = "https://www.bing.com/"
         self.visited = []
         self.cards = {"dashboard": [], "earn": []}
         self.quests = []
